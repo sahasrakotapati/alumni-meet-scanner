@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Alumni Meet QR Scanner</title>
+  <title>Alumni Meet Check-in</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <script src="https://unpkg.com/html5-qrcode"></script>
@@ -15,10 +15,6 @@
       background: #f4f4f4;
     }
 
-    h2 {
-      color: #333;
-    }
-
     #reader {
       width: 100%;
       max-width: 400px;
@@ -26,39 +22,148 @@
     }
 
     #result {
-      margin-top: 20px;
+      margin: 20px;
+      padding: 15px;
+      background: white;
+      border-radius: 10px;
       font-size: 18px;
-      font-weight: bold;
+    }
+
+    button {
+      padding: 12px 22px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
     }
   </style>
 </head>
 
 <body>
-  <h2>Alumni Meet QR Scanner</h2>
-  <p>Allow camera access when prompted.</p>
+
+  <h2>Alumni Meet Check-in</h2>
+  <p>Scan the attendee's QR code</p>
 
   <div id="reader"></div>
+
   <div id="result">Waiting for QR code...</div>
 
-  <script>
-    function onScanSuccess(decodedText) {
-      document.getElementById("result").innerText =
-        "QR detected: " + decodedText;
+  <button id="restart" onclick="startScanner()" hidden>
+    Scan Next Attendee
+  </button>
 
-      scanner.stop();
-    }
+  <script>
+
+    const API_URL =
+      "https://script.google.com/macros/s/AKfycbz9br61ORl4Alq5F2iHm1n_O3JwAtQ0Xo_zXipp7sL4OnDsb7_Jiw_9b_WH23cGPkUo0A/exec";
 
     const scanner = new Html5Qrcode("reader");
 
-    scanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 250 } },
-      onScanSuccess
-    ).catch(error => {
-      document.getElementById("result").innerText =
-        "Camera error: " + error;
-    });
+    let processing = false;
+
+    function showResult(message) {
+      document.getElementById("result").innerText = message;
+    }
+
+    function onScanSuccess(decodedText) {
+
+      if (processing) return;
+
+      processing = true;
+
+      scanner.stop().then(() => {
+        showResult("Checking registration: " + decodedText);
+
+        window.handleResponse = function(response) {
+
+          let message = "";
+
+          if (response.status === "success") {
+            message =
+              "✅ " + response.message +
+              "\nName: " + response.name +
+              "\nRegistration: " + response.regNo;
+          }
+
+          else if (response.status === "duplicate") {
+            message =
+              "⚠️ " + response.message +
+              "\nName: " + response.name;
+          }
+
+          else if (response.status === "not_found") {
+            message = "❌ Registration number not found!";
+          }
+
+          else {
+            message =
+              "Error: " + (response.message || "Unknown error");
+          }
+
+          showResult(message);
+
+          document.getElementById("restart").hidden = false;
+          processing = false;
+        };
+
+        const script = document.createElement("script");
+
+        script.src =
+          API_URL +
+          "?action=checkin" +
+          "&reg=" + encodeURIComponent(decodedText.trim()) +
+          "&callback=handleResponse";
+
+        script.onerror = function() {
+          showResult("❌ Could not connect to Google Sheets.");
+          document.getElementById("restart").hidden = false;
+          processing = false;
+          script.remove();
+        };
+
+        document.body.appendChild(script);
+
+        setTimeout(() => {
+          if (document.body.contains(script)) {
+            script.remove();
+
+            if (processing) {
+              showResult("Request timed out. Please try again.");
+              document.getElementById("restart").hidden = false;
+              processing = false;
+            }
+          }
+        }, 15000);
+
+      }).catch(error => {
+        showResult("Scanner error: " + error);
+        processing = false;
+      });
+    }
+
+    function startScanner() {
+
+      document.getElementById("restart").hidden = true;
+      showResult("Waiting for QR code...");
+
+      scanner.start(
+        { facingMode: "environment" },
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 250 }
+        },
+        onScanSuccess
+      ).catch(error => {
+        showResult("Camera error: " + error);
+      });
+    }
+
+    startScanner();
+
   </script>
+
 </body>
 </html>
 
