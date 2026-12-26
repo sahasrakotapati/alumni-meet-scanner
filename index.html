@@ -1,1 +1,64 @@
 
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Alumni Meet QR Scanner</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+
+    h2 {
+      color: #333;
+    }
+
+    #reader {
+      width: 100%;
+      max-width: 400px;
+      margin: 20px auto;
+    }
+
+    #result {
+      margin-top: 20px;
+      font-size: 18px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>Alumni Meet QR Scanner</h2>
+  <p>Allow camera access when prompted.</p>
+
+  <div id="reader"></div>
+  <div id="result">Waiting for QR code...</div>
+
+  <script>
+    function onScanSuccess(decodedText) {
+      document.getElementById("result").innerText =
+        "QR detected: " + decodedText;
+
+      scanner.stop();
+    }
+
+    const scanner = new Html5Qrcode("reader");
+
+    scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      onScanSuccess
+    ).catch(error => {
+      document.getElementById("result").innerText =
+        "Camera error: " + error;
+    });
+  </script>
+</body>
+</html>
+
