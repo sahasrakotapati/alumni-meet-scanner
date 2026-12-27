@@ -6,13 +6,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       font-family: Arial, sans-serif;
       text-align: center;
       padding: 20px;
       background: #f4f4f4;
+      margin: 0;
+    }
+
+    .container {
+      background: white;
+      max-width: 480px;
+      margin: 30px auto;
+      padding: 25px;
+      border-radius: 14px;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+    }
+
+    h2 {
+      color: #1e3a8a;
+    }
+
+    p {
+      color: #555;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin: 9px 0;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+    }
+
+    button.secondary {
+      background: #64748b;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 8px 0 15px;
+      border: 1px solid #ccc;
+      border-radius: 7px;
+      font-size: 16px;
+    }
+
+    label {
+      display: block;
+      text-align: left;
+      font-weight: bold;
+      margin-top: 8px;
     }
 
     #reader {
@@ -22,61 +82,266 @@
     }
 
     #result {
-      margin: 20px;
+      white-space: pre-line;
+      margin: 18px 0;
       padding: 15px;
-      background: white;
-      border-radius: 10px;
-      font-size: 18px;
+      background: #f1f5f9;
+      border-radius: 9px;
+      font-size: 16px;
+      min-height: 50px;
     }
 
-    button {
-      padding: 12px 22px;
-      font-size: 16px;
-      cursor: pointer;
-      border: none;
-      border-radius: 8px;
-      background: #2563eb;
-      color: white;
+    #qrOutput {
+      margin: 20px auto;
+      display: flex;
+      justify-content: center;
+    }
+
+    #qrOutput img,
+    #qrOutput canvas {
+      max-width: 100%;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .note {
+      font-size: 13px;
+      color: #777;
     }
   </style>
 </head>
 
 <body>
 
-  <h2>Alumni Meet Check-in</h2>
-  <p>Scan the attendee's QR code</p>
+  <!-- HOME PAGE -->
+  <div class="container" id="homePage">
+    <h2>Alumni Meet Check-in</h2>
+    <p>Select an option to continue.</p>
 
-  <div id="reader"></div>
+    <button onclick="openScanner()">
+      Scan Pre-Registered
+    </button>
 
-  <div id="result">Waiting for QR code...</div>
+    <button onclick="openWalkinForm()">
+      Register Walk-in
+    </button>
+  </div>
 
-  <button id="restart" onclick="startScanner()" hidden>
-    Scan Next Attendee
-  </button>
+
+  <!-- SCANNER PAGE -->
+  <div class="container hidden" id="scannerPage">
+    <h2>Scan Attendee QR</h2>
+    <p>Place the registration QR code inside the scanner.</p>
+
+    <div id="reader"></div>
+
+    <div id="result">Waiting for QR code...</div>
+
+    <button id="restart" onclick="startScanner()" hidden>
+      Scan Next Attendee
+    </button>
+
+    <button class="secondary" onclick="goHome()">
+      Back to Home
+    </button>
+  </div>
+
+
+  <!-- WALK-IN REGISTRATION PAGE -->
+  <div class="container hidden" id="walkinPage">
+    <h2>Walk-in Registration</h2>
+    <p>Enter the attendee's existing college registration details.</p>
+
+    <form id="walkinForm">
+
+      <label for="regNo">Registration Number</label>
+      <input
+        type="text"
+        id="regNo"
+        placeholder="Example: 24BCA7216"
+        required
+      >
+
+      <label for="fullName">Full Name</label>
+      <input
+        type="text"
+        id="fullName"
+        placeholder="Enter full name"
+        required
+      >
+
+      <label for="phone">Phone Number</label>
+      <input
+        type="tel"
+        id="phone"
+        placeholder="Enter phone number"
+        required
+      >
+
+      <label for="whatsapp">WhatsApp Number</label>
+      <input
+        type="tel"
+        id="whatsapp"
+        placeholder="Enter WhatsApp number"
+        required
+      >
+
+      <button type="submit" id="registerButton">
+        Register Walk-in
+      </button>
+
+    </form>
+
+    <div id="walkinResult"></div>
+
+    <div id="qrOutput"></div>
+
+    <button
+      id="downloadQR"
+      class="hidden"
+      onclick="downloadQRCode()"
+    >
+      Download QR Code
+    </button>
+
+    <button class="secondary" onclick="goHome()">
+      Back to Home
+    </button>
+  </div>
+
 
   <script>
-
     const API_URL =
       "https://script.google.com/macros/s/AKfycbz9br61ORl4Alq5F2iHm1n_O3JwAtQ0Xo_zXipp7sL4OnDsb7_Jiw_9b_WH23cGPkUo0A/exec";
 
     const scanner = new Html5Qrcode("reader");
 
     let processing = false;
+    let activeScript = null;
+    let requestTimer = null;
 
-    function showResult(message) {
-      document.getElementById("result").innerText = message;
+
+    // Show only the selected page
+    function showPage(pageId) {
+      document.getElementById("homePage").classList.add("hidden");
+      document.getElementById("scannerPage").classList.add("hidden");
+      document.getElementById("walkinPage").classList.add("hidden");
+
+      document.getElementById(pageId).classList.remove("hidden");
     }
 
-    function onScanSuccess(decodedText) {
 
+    function goHome() {
+      if (scanner.isScanning) {
+        scanner.stop().catch(() => {});
+      }
+
+      processing = false;
+      showPage("homePage");
+    }
+
+
+    // Make a JSONP request to Google Apps Script
+    function callAPI(params, callback) {
+
+      if (activeScript) {
+        activeScript.remove();
+      }
+
+      clearTimeout(requestTimer);
+
+      window.handleResponse = function(response) {
+        clearTimeout(requestTimer);
+
+        if (activeScript) {
+          activeScript.remove();
+          activeScript = null;
+        }
+
+        callback(response);
+      };
+
+      params.callback = "handleResponse";
+
+      const query = new URLSearchParams(params).toString();
+
+      const script = document.createElement("script");
+      activeScript = script;
+
+      script.src = API_URL + "?" + query;
+
+      script.onerror = function() {
+        clearTimeout(requestTimer);
+        script.remove();
+        activeScript = null;
+
+        callback({
+          status: "error",
+          message: "Could not connect to Google Sheets."
+        });
+      };
+
+      document.body.appendChild(script);
+
+      requestTimer = setTimeout(function() {
+        if (activeScript === script) {
+          script.remove();
+          activeScript = null;
+
+          callback({
+            status: "error",
+            message: "Request timed out. Please try again."
+          });
+        }
+      }, 15000);
+    }
+
+
+    // Open scanner
+    function openScanner() {
+      showPage("scannerPage");
+      startScanner();
+    }
+
+
+    function startScanner() {
+      if (processing) return;
+
+      document.getElementById("restart").hidden = true;
+      document.getElementById("result").innerText =
+        "Waiting for QR code...";
+
+      scanner.start(
+        { facingMode: "environment" },
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 250 }
+        },
+        onScanSuccess
+      ).catch(function(error) {
+        document.getElementById("result").innerText =
+          "Camera error: " + error;
+      });
+    }
+
+
+    // QR scan successful
+    function onScanSuccess(decodedText) {
       if (processing) return;
 
       processing = true;
 
-      scanner.stop().then(() => {
-        showResult("Checking registration: " + decodedText);
+      scanner.stop().then(function() {
 
-        window.handleResponse = function(response) {
+        document.getElementById("result").innerText =
+          "Checking registration: " + decodedText;
+
+        callAPI({
+          action: "checkin",
+          reg: decodedText.trim()
+        }, function(response) {
 
           let message = "";
 
@@ -90,7 +355,8 @@
           else if (response.status === "duplicate") {
             message =
               "⚠️ " + response.message +
-              "\nName: " + response.name;
+              "\nName: " + response.name +
+              "\nRegistration: " + response.regNo;
           }
 
           else if (response.status === "not_found") {
@@ -102,65 +368,141 @@
               "Error: " + (response.message || "Unknown error");
           }
 
-          showResult(message);
+          document.getElementById("result").innerText = message;
 
           document.getElementById("restart").hidden = false;
           processing = false;
-        };
+        });
 
-        const script = document.createElement("script");
+      }).catch(function(error) {
+        document.getElementById("result").innerText =
+          "Scanner error: " + error;
 
-        script.src =
-          API_URL +
-          "?action=checkin" +
-          "&reg=" + encodeURIComponent(decodedText.trim()) +
-          "&callback=handleResponse";
-
-        script.onerror = function() {
-          showResult("❌ Could not connect to Google Sheets.");
-          document.getElementById("restart").hidden = false;
-          processing = false;
-          script.remove();
-        };
-
-        document.body.appendChild(script);
-
-        setTimeout(() => {
-          if (document.body.contains(script)) {
-            script.remove();
-
-            if (processing) {
-              showResult("Request timed out. Please try again.");
-              document.getElementById("restart").hidden = false;
-              processing = false;
-            }
-          }
-        }, 15000);
-
-      }).catch(error => {
-        showResult("Scanner error: " + error);
+        document.getElementById("restart").hidden = false;
         processing = false;
       });
     }
 
-    function startScanner() {
 
-      document.getElementById("restart").hidden = true;
-      showResult("Waiting for QR code...");
-
-      scanner.start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 }
-        },
-        onScanSuccess
-      ).catch(error => {
-        showResult("Camera error: " + error);
-      });
+    // Open walk-in form
+    function openWalkinForm() {
+      showPage("walkinPage");
     }
 
-    startScanner();
+
+    // Submit walk-in registration
+    document.getElementById("walkinForm")
+      .addEventListener("submit", function(event) {
+
+        event.preventDefault();
+
+        const regNo = document.getElementById("regNo")
+          .value.trim().toUpperCase();
+
+        const name = document.getElementById("fullName")
+          .value.trim();
+
+        const phone = document.getElementById("phone")
+          .value.trim();
+
+        const whatsapp = document.getElementById("whatsapp")
+          .value.trim();
+
+        const button = document.getElementById("registerButton");
+
+        button.disabled = true;
+        button.innerText = "Registering...";
+
+        document.getElementById("walkinResult").innerText =
+          "Checking registration details...";
+
+        document.getElementById("qrOutput").innerHTML = "";
+        document.getElementById("downloadQR").classList.add("hidden");
+
+        callAPI({
+          action: "registerWalkin",
+          reg: regNo,
+          name: name,
+          phone: phone,
+          whatsapp: whatsapp
+        }, function(response) {
+
+          button.disabled = false;
+          button.innerText = "Register Walk-in";
+
+          if (response.status === "registered") {
+
+            document.getElementById("walkinResult").innerText =
+              "✅ " + response.message +
+              "\nName: " + response.name +
+              "\nRegistration: " + response.regNo +
+              "\nAttendance: Present";
+
+            document.getElementById("walkinForm").reset();
+
+            generateQRCode(response.regNo);
+          }
+
+          else if (response.status === "already_registered") {
+
+            document.getElementById("walkinResult").innerText =
+              "⚠️ " + response.message +
+              "\nName: " + response.name +
+              "\nRegistration: " + response.regNo;
+          }
+
+          else {
+
+            document.getElementById("walkinResult").innerText =
+              "❌ " + (response.message || "Registration failed.");
+          }
+        });
+      });
+
+
+    // Generate QR code for newly registered walk-in
+    function generateQRCode(regNo) {
+
+      document.getElementById("qrOutput").innerHTML = "";
+
+      new QRCode(document.getElementById("qrOutput"), {
+        text: regNo,
+        width: 220,
+        height: 220,
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      document.getElementById("downloadQR")
+        .classList.remove("hidden");
+    }
+
+
+    // Download generated QR code
+    function downloadQRCode() {
+
+      const qrContainer = document.getElementById("qrOutput");
+      const canvas = qrContainer.querySelector("canvas");
+
+      let imageURL;
+
+      if (canvas) {
+        imageURL = canvas.toDataURL("image/png");
+      } else {
+        const img = qrContainer.querySelector("img");
+
+        if (!img) {
+          alert("QR code is not ready yet.");
+          return;
+        }
+
+        imageURL = img.src;
+      }
+
+      const link = document.createElement("a");
+      link.href = imageURL;
+      link.download = "Alumni_QR_Code.png";
+      link.click();
+    }
 
   </script>
 
