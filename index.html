@@ -338,10 +338,19 @@
         document.getElementById("result").innerText =
           "Checking registration: " + decodedText;
 
-        callAPI({
-          action: "checkin",
-          reg: decodedText.trim()
-        }, function(response) {
+const requestStart = performance.now();
+
+callAPI({
+  action: "checkin",
+  reg: decodedText.trim()
+}, function(response) {
+
+  console.log(
+    "Total response time:",
+    (performance.now() - requestStart).toFixed(0) + " ms"
+  );
+
+  console.log("Backend timings:", response.serverTimingMs);
 
           let message = "";
 
