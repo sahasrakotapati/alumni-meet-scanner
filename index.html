@@ -428,13 +428,22 @@ callAPI({
         document.getElementById("qrOutput").innerHTML = "";
         document.getElementById("downloadQR").classList.add("hidden");
 
-        callAPI({
-          action: "registerWalkin",
-          reg: regNo,
-          name: name,
-          phone: phone,
-          whatsapp: whatsapp
-        }, function(response) {
+        const requestStart = performance.now();
+
+callAPI({
+  action: "registerWalkin",
+  reg: regNo,
+  name: name,
+  phone: phone,
+  whatsapp: whatsapp
+}, function(response) {
+
+  console.log(
+    "Walk-in registration response time:",
+    (performance.now() - requestStart).toFixed(0) + " ms"
+  );
+
+  console.log("Walk-in backend timings:", response.serverTimingMs);
 
           button.disabled = false;
           button.innerText = "Register Walk-in";
